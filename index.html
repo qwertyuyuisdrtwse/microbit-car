@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>micro:bit 手機視覺導航控制器</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- js-aruco2 視覺標記辨識函式庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/js-aruco2@2.0.0/src/cv.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/js-aruco2@2.0.0/src/aruco.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            touch-action: manipulation;
+            overscroll-behavior: none;
+        }
+        /* 隱藏原始 video，畫面統一繪製到 canvas 上以便疊加 AR 資訊 */
+        #cameraVideo {
+            display: none;
+        }
+        /* 自訂滑桿樣式 */
+        input[type="range"] {
+            accent-color: #38bdf8;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col select-none">
+
+    <!-- 頂部導覽與狀態列 -->
+    <header class="bg-slate-900/90 backdrop-blur border-b border-slate-800 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30">
+        <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-base font-bold leading-tight text-white">micro:bit 視覺導航</h1>
+                <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+                    <span id="bleDot" class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span>
+                    <span id="bleStatusText">藍牙未連線</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+            <!-- 列印標記按鈕 -->
+            <button id="btnShowMarker" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-medium text-slate-200 border border-slate-700 transition flex items-center gap-1">
+                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+                </svg>
+                <span>車頂標記</span>
+            </button>
+
+            <!-- 藍牙連線按鈕 -->
+            <button id="btnConnectBLE" class="px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-95 text-xs font-bold text-slate-950 shadow-lg shadow-sky-500/20 transition flex items-center gap-1">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M7 7l10 10-5 5V2l5 5L7 17"/>
+                </svg>
+                <span id="btnConnectText">連線小車</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 訊息提示列 (Toast) -->
+    <div id="toastBox" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none opacity-0 transition-opacity duration-300">
+        <div id="toastInner" class="bg-slate-800/95 border border-slate-600 text-slate-100 text-xs sm:text-sm px-4 py-2.5 rounded-2xl shadow-2xl text-center backdrop-blur">
+            提示訊息
+        </div>
+    </div>
+
+    <!-- 主內容區：上方視覺畫面 + 下方控制面板 -->
+    <main class="flex-1 flex flex-col lg:flex-row gap-3 p-3 max-w-7xl w-full mx-auto">
+
+        <!-- 左側/上方：視覺追蹤畫布區域 -->
+        <section class="flex-1 flex flex-col gap-2 min-w-0">
+            <!-- 模式切換與快速操作列 -->
+            <div class="flex items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-2xl p-1.5">
+                <div class="flex bg-slate-950 rounded-xl p-1 gap-1">
+                    <button id="btnModeSim" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-500 text-slate-950">
+                        模擬測試
+                    </button>
+                    <button id="btnModeCam" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white">
+                        開啟鏡頭
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                    <button id="btnClearTarget" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 border border-slate-700 active:scale-95 transition">
+                        清除目標
+                    </button>
+                    <button id="btnEmergencyStop" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow-lg shadow-rose-600/30 active:scale-95 transition">
+                        緊急停車
+                    </button>
+                </div>
+            </div>
+
+            <!-- 互動畫布容器 -->
+            <div id="canvasContainer" class="relative w-full aspect-[4/3] sm:aspect-[16/10] bg-slate-900 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl">
+                <video id="cameraVideo" playsinline autoplay muted></video>
+                <canvas id="visionCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+
+                <!-- 左上角即時遙測 HUD -->
+                <div class="absolute top-2.5 left-2.5 bg-slate-950/75 backdrop-blur-md border border-slate-700/70 rounded-xl px-3 py-2 text-[11px] sm:text-xs space-y-0.5 pointer-events-none">
+                    <div class="flex items-center gap-2">
+                        <span class="text-slate-400">標記偵測:</span>
+                        <span id="hudDetect" class="font-bold text-amber-400">搜尋中...</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-slate-400">目標距離:</span>
+                        <span id="hudDist" class="font-mono text-slate-200">-- px</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-slate-400">角度誤差:</span>
+                        <span id="hudAngle" class="font-mono text-slate-200">-- °</span>
+                    </div>
+                </div>
+
+                <!-- 右上角目前指令徽章 -->
+                <div class="absolute top-2.5 right-2.5 bg-slate-950/80 backdrop-blur-md border border-slate-700/70 rounded-xl px-3 py-1.5 text-center pointer-events-none">
+                    <div class="text-[10px] text-slate-400">發送指令</div>
+                    <div id="hudCmd" class="text-lg font-extrabold font-mono text-emerald-400 leading-tight">S</div>
+                </div>
+
+                <!-- 底部操作提示 -->
+                <div class="absolute bottom-2.5 left-1/2 -translate-x-1/2 bg-slate-950/70 backdrop-blur px-3 py-1 rounded-full border border-slate-700/60 text-[11px] text-slate-300 pointer-events-none whitespace-nowrap">
+                    點擊畫面任意處設定目標點，小車將自動開過去
+                </div>
+            </div>
+        </section>
+
+        <!-- 右側/下方：控制與參數微調面板 -->
+        <aside class="w-full lg:w-80 flex flex-col gap-3 shrink-0">
+
+            <!-- 導航開關與手動測試 -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-white flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                        導航與馬達測試
+                    </h2>
+                    <label class="inline-flex items-center cursor-pointer gap-2">
+                        <span class="text-xs text-slate-300">自動導航</span>
+                        <input id="chkAutoNav" type="checkbox" checked class="sr-only peer">
+                        <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 relative transition after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                    </label>
+                </div>
+
+                <!-- 手動測試方向鍵 (按住發送，放開停止) -->
+                <div class="grid grid-cols-3 gap-2 pt-1">
+                    <div></div>
+                    <button data-manual="F" class="manual-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-sky-500 active:text-slate-950 border border-slate-700 font-bold text-sm transition flex flex-col items-center">
+                        <span>▲</span><span class="text-[10px] font-normal">前進 F</span>
+                    </button>
+                    <div></div>
+
+                    <button data-manual="L" class="manual-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-sky-500 active:text-slate-950 border border-slate-700 font-bold text-sm transition flex flex-col items-center">
+                        <span>◀</span><span class="text-[10px] font-normal">左轉 L</span>
+                    </button>
+                    <button data-manual="S" class="manual-btn py-3 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 active:bg-rose-500 border border-rose-800/60 font-bold text-sm text-rose-200 transition flex flex-col items-center">
+                        <span>■</span><span class="text-[10px] font-normal">停止 S</span>
+                    </button>
+                    <button data-manual="R" class="manual-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-sky-500 active:text-slate-950 border border-slate-700 font-bold text-sm transition flex flex-col items-center">
+                        <span>▶</span><span class="text-[10px] font-normal">右轉 R</span>
+                    </button>
+                </div>
+                <p class="text-[11px] text-slate-400 text-center">提示：可先按住方向鍵測試 micro:bit 馬達方向是否正確</p>
+            </div>
+
+            <!-- 演算法參數微調 -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+                <h2 class="text-sm font-bold text-white flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    追蹤與校正設定
+                </h2>
+
+                <!-- 到達半徑 -->
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs">
+                        <span class="text-slate-300">到達判定半徑</span>
+                        <span id="valRadius" class="font-mono text-sky-400">45 px</span>
+                    </div>
+                    <input id="rngRadius" type="range" min="15" max="120" value="45" class="w-full h-2 bg-slate-800 rounded-lg cursor-pointer">
+                </div>
+
+                <!-- 角度容許誤差 -->
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs">
+                        <span class="text-slate-300">轉向角度容許值</span>
+                        <span id="valAngleTol" class="font-mono text-sky-400">20°</span>
+                    </div>
+                    <input id="rngAngleTol" type="range" min="8" max="45" value="20" class="w-full h-2 bg-slate-800 rounded-lg cursor-pointer">
+                </div>
+
+                <!-- 標記旋轉校正與左右反轉 -->
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <div class="space-y-1">
+                        <label class="text-[11px] text-slate-400 block">車頂標記角度校正</label>
+                        <select id="selMarkerOffset" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+                            <option value="0">0° (預設朝上)</option>
+                            <option value="90">90° (順時針)</option>
+                            <option value="180">180° (貼反了)</option>
+                            <option value="270">270° (逆時針)</option>
+                        </select>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[11px] text-slate-400 block">追蹤標記 ID</label>
+                        <select id="selMarkerId" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+                            <option value="any">自動追蹤任意 ID</option>
+                            <option value="0">只追蹤 ID: 0</option>
+                            <option value="1">只追蹤 ID: 1</option>
+                        </select>
+                    </div>
+                </div>
+
+                <label class="flex items-center justify-between pt-1 cursor-pointer">
+                    <span class="text-xs text-slate-300">左右轉向互換 (L ↔ R)</span>
+                    <input id="chkSwapLR" type="checkbox" class="w-4 h-4 rounded accent-sky-500">
+                </label>
+            </div>
+        </aside>
+    </main>
+
+    <!-- 內建 ArUco 車頂標記列印彈窗 (Modal) -->
+    <div id="markerModal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white">車頂專用 ArUco 標記 (ID: 0)</h3>
+                <button id="btnCloseModal" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">✕</button>
+            </div>
+
+            <!-- 白色列印卡片預覽區 -->
+            <div class="bg-white rounded-2xl p-5 flex flex-col items-center justify-center gap-2 shadow-inner">
+                <div class="text-rose-600 font-extrabold text-sm tracking-widest flex items-center gap-1">
+                    <span>▲ 車頭朝向 (FRONT) ▲</span>
+                </div>
+                <div id="svgMarkerContainer" class="w-48 h-48 flex items-center justify-center">
+                    <!-- 由 js-aruco2 動態產生 SVG -->
+                </div>
+                <div class="text-slate-500 text-[11px] font-mono">ARUCO 5x5 • ID 0 • 請用霧面紙列印</div>
+            </div>
+
+            <p class="text-xs text-slate-400 leading-relaxed">
+                請將此圖案列印出來（建議邊長 <strong class="text-slate-200">6～8 公分</strong>，周圍保留白邊，不要護貝以免反光），平貼在 micro:bit 小車頂部，並讓紅色箭頭對準車頭前進方向。
+            </p>
+
+            <div class="flex gap-2">
+                <button id="btnDownloadMarker" class="flex-1 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition">
+                    下載標記圖片 (PNG)
+                </button>
+                <button id="btnCloseModal2" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition">
+                    關閉
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =========================================================
+         *  micro:bit 手機視覺導航控制器核心邏輯
+         *  功能：
+         *  1. Web Bluetooth (Nordic UART Service) 連線與指令排程
+         *  2. Android 後鏡頭串流 + js-aruco2 標記位置與朝向辨識
+         *  3. 模擬小車模式 (方便無標記/桌面先行測試)
+         *  4. 閉迴路導航演算法 (點擊設定目標 -> 計算誤差 -> 發送 F/L/R/S)
+         * =========================================================
+         */
+
+        // --- micro:bit 藍牙 UART UUID ---
+        const UART_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+        const UART_RX_CHAR_UUID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // 手機寫入到 micro:bit
+
+        // --- DOM 元素參考 ---
+        const video = document.getElementById('cameraVideo');
+        const canvas = document.getElementById('visionCanvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const canvasContainer = document.getElementById('canvasContainer');
+
+        // 隱藏的離屏畫布：用於縮小解析度給 ArUco 運算，大幅提升 Android 手機幀率
+        const detectCanvas = document.createElement('canvas');
+        const detectCtx = detectCanvas.getContext('2d', { willReadFrequently: true });
+
+        // HUD 與控制元件
+        const hudDetect = document.getElementById('hudDetect');
+        const hudDist = document.getElementById('hudDist');
+        const hudAngle = document.getElementById('hudAngle');
+        const hudCmd = document.getElementById('hudCmd');
+        const bleDot = document.getElementById('bleDot');
+        const bleStatusText = document.getElementById('bleStatusText');
+        const btnConnectBLE = document.getElementById('btnConnectBLE');
+        const btnConnectText = document.getElementById('btnConnectText');
+
+        const btnModeSim = document.getElementById('btnModeSim');
+        const btnModeCam = document.getElementById('btnModeCam');
+        const chkAutoNav = document.getElementById('chkAutoNav');
+        const rngRadius = document.getElementById('rngRadius');
+        const valRadius = document.getElementById('valRadius');
+        const rngAngleTol = document.getElementById('rngAngleTol');
+        const valAngleTol = document.getElementById('valAngleTol');
+        const selMarkerOffset = document.getElementById('selMarkerOffset');
+        const selMarkerId = document.getElementById('selMarkerId');
+        const chkSwapLR = document.getElementById('chkSwapLR');
+
+        // --- 系統狀態 ---
+        const state = {
+            mode: 'sim',              // 'sim' | 'camera'
+            cameraStream: null,
+            detector: null,           // AR.Detector 實例
+            target: null,             // { x, y } 畫布座標系
+            car: null,                // { x, y, angle, corners, id }
+            simCar: { x: 0, y: 0, angle: -Math.PI / 2 }, // 模擬小車狀態
+            manualCmd: null,          // 手動按鈕覆蓋指令
+            currentCmd: 'S',          // 當前計算出的指令 ('F'|'L'|'R'|'S')
+            lastSentCmd: '',
+            lastSendTime: 0,
+            bleDevice: null,
+            bleRxChar: null,
+            bleWriting: false,
+            config: {
+                arrivalRadius: 45,
+                angleToleranceDeg: 20,
+                markerOffsetDeg: 0,
+                targetMarkerId: 'any',
+                swapLR: false
+            }
+        };
+
+        // --- 顯示提示訊息 (取代 alert) ---
+        let toastTimer = null;
+        function showToast(msg, isError = false) {
+            const box = document.getElementById('toastBox');
+            const inner = document.getElementById('toastInner');
+            inner.textContent = msg;
+            inner.className = isError
+                ? 'bg-rose-950/95 border border-rose-500 text-rose-100 text-xs sm:text-sm px-4 py-2.5 rounded-2xl shadow-2xl text-center backdrop-blur'
+                : 'bg-slate-800/95 border border-sky-500/60 text-slate-100 text-xs sm:text-sm px-4 py-2.5 rounded-2xl shadow-2xl text-center backdrop-blur';
+            box.classList.remove('opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add('opacity-0');
+            }, 3200);
+        }
+
+        // --- 初始化 ArUco 偵測器與列印標記 ---
+        function initAruco() {
+            try {
+                if (typeof AR !== 'undefined') {
+                    // 使用 5x5 ARUCO 字典，格子較大，手機架高也能清楚辨識
+                    state.detector = new AR.Detector({ dictionaryName: 'ARUCO' });
+                    const dict = new AR.Dictionary('ARUCO');
+                    const svgStr = dict.generateSVG(0);
+                    const container = document.getElementById('svgMarkerContainer');
+                    container.innerHTML = svgStr;
+                    const svgEl = container.querySelector('svg');
+                    if (svgEl) {
+                        svgEl.setAttribute('width', '100%');
+                        svgEl.setAttribute('height', '100%');
+                    }
+                } else {
+                    showToast('視覺函式庫載入中或網路離線，請確認網路連線', true);
+                }
+            } catch (err) {
+                console.error('ArUco init error:', err);
+                showToast('初始化 ArUco 偵測器失敗: ' + err.message, true);
+            }
+        }
+
+        // --- 畫布尺寸自適應 ---
+        function resizeCanvas() {
+            const rect = canvasContainer.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const prevW = canvas.width || rect.width;
+            const prevH = canvas.height || rect.height;
+
+            canvas.width = Math.max(1, Math.floor(rect.width));
+            canvas.height = Math.max(1, Math.floor(rect.height));
+
+            // 第一次初始化模擬車位置到中央
+            if (state.simCar.x === 0 && state.simCar.y === 0) {
+                state.simCar.x = canvas.width * 0.5;
+                state.simCar.y = canvas.height * 0.65;
+            } else {
+                // 視窗縮放時依比例調整座標
+                state.simCar.x = (state.simCar.x / prevW) * canvas.width;
+                state.simCar.y = (state.simCar.y / prevH) * canvas.height;
+                if (state.target) {
+                    state.target.x = (state.target.x / prevW) * canvas.width;
+                    state.target.y = (state.target.y / prevH) * canvas.height;
+                }
+            }
+        }
+
+        // --- Web Bluetooth 連線 micro:bit ---
+        async function connectMicrobit() {
+            if (!navigator.bluetooth) {
+                showToast('此瀏覽器不支援網頁藍牙，請使用 Android 版 Chrome 並在 HTTPS 網址下開啟。', true);
+                return;
+            }
+
+            // 如果已經連線，點擊則斷開
+            if (state.bleDevice && state.bleDevice.gatt.connected) {
+                await sendBLECommand('S', true);
+                state.bleDevice.gatt.disconnect();
+                return;
+            }
+
+            try {
+                showToast('正在搜尋 BBC micro:bit 藍牙裝置...');
+                const device = await navigator.bluetooth.requestDevice({
+                    filters: [{ namePrefix: 'BBC micro:bit' }],
+                    optionalServices: [UART_SERVICE_UUID]
+                });
+
+                device.addEventListener('gattserverdisconnected', onBLEDisconnected);
+                const server = await device.gatt.connect();
+                const service = await server.getPrimaryService(UART_SERVICE_UUID);
+
+                // 取得可寫入的 RX 特徵值 (micro:bit 上為 6e400003)
+                let rxChar = null;
+                try {
+                    rxChar = await service.getCharacteristic(UART_RX_CHAR_UUID);
+                } catch (e) {
+                    const chars = await service.getCharacteristics();
+                    rxChar = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+                }
+
+                if (!rxChar) {
+                    throw new Error('找不到 micro:bit UART 寫入通道，請確認 MakeCode 已加入 bluetooth 擴展。');
+                }
+
+                state.bleDevice = device;
+                state.bleRxChar = rxChar;
+                updateBLEUI(true, device.name || 'micro:bit');
+                showToast('已成功連線到 ' + (device.name || 'micro:bit') + '！');
+            } catch (err) {
+                if (err.name !== 'NotFoundError') {
+                    console.error('BLE Error:', err);
+                    showToast('藍牙連線失敗：' + err.message, true);
+                }
+            }
+        }
+
+        function onBLEDisconnected() {
+            state.bleRxChar = null;
+            updateBLEUI(false);
+            showToast('micro:bit 藍牙已中斷連線', true);
+        }
+
+        function updateBLEUI(connected, name = '') {
+            if (connected) {
+                bleDot.className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse';
+                bleStatusText.textContent = '已連線: ' + name;
+                bleStatusText.className = 'text-emerald-400 font-medium';
+                btnConnectBLE.className = 'px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-95 text-xs font-bold text-emerald-300 border border-emerald-500/40 transition flex items-center gap-1';
+                btnConnectText.textContent = '中斷連線';
+            } else {
+                bleDot.className = 'w-2 h-2 rounded-full bg-rose-500 inline-block';
+                bleStatusText.textContent = '藍牙未連線';
+                bleStatusText.className = 'text-slate-400';
+                btnConnectBLE.className = 'px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-95 text-xs font-bold text-slate-950 shadow-lg shadow-sky-500/20 transition flex items-center gap-1';
+                btnConnectText.textContent = '連線小車';
+            }
+        }
+
+        // --- 發送指令到 micro:bit (含節流與防重複鎖定) ---
+        const textEncoder = new TextEncoder();
+        async function sendBLECommand(cmd, force = false) {
+            // 更新畫面 HUD 指令顯示
+            hudCmd.textContent = cmd;
+            hudCmd.className = cmd === 'S'
+                ? 'text-lg font-extrabold font-mono text-rose-400 leading-tight'
+                : 'text-lg font-extrabold font-mono text-emerald-400 leading-tight';
+
+            if (!state.bleRxChar || !state.bleDevice || !state.bleDevice.gatt.connected) {
+                return;
+            }
+
+            const now = performance.now();
+            // 規則：指令改變時立刻送；若持續移動中，每 180ms 送一次心跳維持 micro:bit Watchdog 不超時
+            const isChanged = (cmd !== state.lastSentCmd);
+            const isHeartbeat = (cmd !== 'S' && (now - state.lastSendTime) > 180);
+
+            if (!force && !isChanged && !isHeartbeat) return;
+            if (!force && (now - state.lastSendTime) < 70 && !isChanged) return;
+            if (state.bleWriting) return;
+
+            state.bleWriting = true;
+            state.lastSentCmd = cmd;
+            state.lastSendTime = now;
+
+            try {
+                const payload = textEncoder.encode(cmd + '\n');
+                if (state.bleRxChar.properties.writeWithoutResponse && state.bleRxChar.writeValueWithoutResponse) {
+                    await state.bleRxChar.writeValueWithoutResponse(payload);
+                } else {
+                    await state.bleRxChar.writeValue(payload);
+                }
+            } catch (err) {
+                console.warn('BLE write warning:', err);
+            } finally {
+                state.bleWriting = false;
+            }
+        }
+
+        // --- 開啟 / 關閉手機後置鏡頭 ---
+        async function startCamera() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast('無法存取鏡頭！Android Chrome 需要在 HTTPS 安全網址下才能開啟相機。', true);
+                switchMode('sim');
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: 'environment' },
+                        width: { ideal: 640 },
+                        height: { ideal: 480 }
+                    },
+                    audio: false
+                });
+                state.cameraStream = stream;
+                video.srcObject = stream;
+                await video.play();
+                showToast('已開啟後置鏡頭，請將鏡頭對準車頂 ArUco 標記');
+            } catch (err) {
+                console.error('Camera Error:', err);
+                showToast('開啟鏡頭失敗：' + err.message, true);
+                switchMode('sim');
+            }
+        }
+
+        function stopCamera() {
+            if (state.cameraStream) {
+                state.cameraStream.getTracks().forEach(t => t.stop());
+                state.cameraStream = null;
+            }
+            video.srcObject = null;
+        }
+
+        function switchMode(newMode) {
+            state.mode = newMode;
+            state.target = null;
+            state.car = null;
+            sendBLECommand('S', true);
+
+            if (newMode === 'camera') {
+                btnModeCam.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-500 text-slate-950';
+                btnModeSim.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white';
+                startCamera();
+            } else {
+                btnModeSim.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-500 text-slate-950';
+                btnModeCam.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white';
+                stopCamera();
+            }
+        }
+
+        // --- 角度正規化到 [-PI, PI] ---
+        function normalizeAngle(rad) {
+            while (rad > Math.PI) rad -= 2 * Math.PI;
+            while (rad < -Math.PI) rad += 2 * Math.PI;
+            return rad;
+        }
+
+        // --- 視覺辨識：從鏡頭畫面找尋 ArUco ---
+        function processCameraFrame() {
+            const cw = canvas.width;
+            const ch = canvas.height;
+
+            if (video.readyState < 2 || video.videoWidth === 0) {
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(0, 0, cw, ch);
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '14px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('正在啟動手機鏡頭...', cw / 2, ch / 2);
+                state.car = null;
+                return;
+            }
+
+            // 計算等比例填滿 (cover) 繪製參數，避免畫面拉扯變形
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            const scale = Math.max(cw / vw, ch / vh);
+            const drawW = vw * scale;
+            const drawH = vh * scale;
+            const offsetX = (cw - drawW) / 2;
+            const offsetY = (ch - drawH) / 2;
+
+            // 繪製即時鏡頭畫面到主畫布
+            ctx.drawImage(video, offsetX, offsetY, drawW, drawH);
+
+            // 將畫面縮小至寬度 360px 進行 ArUco 偵測，兼顧準度與 30fps 流暢度
+            if (state.detector) {
+                const procW = 360;
+                const procH = Math.round(procW * (ch / cw));
+                if (detectCanvas.width !== procW || detectCanvas.height !== procH) {
+                    detectCanvas.width = procW;
+                    detectCanvas.height = procH;
+                }
+                detectCtx.drawImage(canvas, 0, 0, procW, procH);
+                const imgData = detectCtx.getImageData(0, 0, procW, procH);
+                const markers = state.detector.detect(imgData);
+
+                // 篩選目標 ID
+                let chosen = null;
+                if (markers && markers.length > 0) {
+                    if (state.config.targetMarkerId === 'any') {
+                        chosen = markers[0];
+                    } else {
+                        const tid = parseInt(state.config.targetMarkerId, 10);
+                        chosen = markers.find(m => m.id === tid) || null;
+                    }
+                }
+
+                if (chosen) {
+                    const sx = cw / procW;
+                    const sy = ch / procH;
+                    const corners = chosen.corners.map(c => ({ x: c.x * sx, y: c.y * sy }));
+
+                    // 計算四個頂點的中心點
+                    const cx = (corners[0].x + corners[1].x + corners[2].x + corners[3].x) / 4;
+                    const cy = (corners[0].y + corners[1].y + corners[2].y + corners[3].y) / 4;
+
+                    // 頂邊中點 (corner 0 & 1) 與 底邊中點 (corner 2 & 3)
+                    const topMidX = (corners[0].x + corners[1].x) / 2;
+                    const topMidY = (corners[0].y + corners[1].y) / 2;
+                    const botMidX = (corners[2].x + corners[3].x) / 2;
+                    const botMidY = (corners[2].y + corners[3].y) / 2;
+
+                    const rawAngle = Math.atan2(topMidY - botMidY, topMidX - botMidX);
+                    const offsetRad = (state.config.markerOffsetDeg * Math.PI) / 180;
+
+                    state.car = {
+                        x: cx,
+                        y: cy,
+                        angle: normalizeAngle(rawAngle + offsetRad),
+                        corners: corners,
+                        id: chosen.id
+                    };
+                } else {
+                    state.car = null;
+                }
+            }
+        }
+
+        // --- 模擬模式：繪製虛擬場地與更新模擬小車 ---
+        function processSimulationFrame(dt) {
+            const cw = canvas.width;
+            const ch = canvas.height;
+
+            // 繪製深色科技感格線背景
+            ctx.fillStyle = '#0b1120';
+            ctx.fillRect(0, 0, cw, ch);
+
+            ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+            ctx.lineWidth = 1;
+            const grid = 40;
+            ctx.beginPath();
+            for (let x = 0; x < cw; x += grid) {
+                ctx.moveTo(x, 0); ctx.lineTo(x, ch);
+            }
+            for (let y = 0; y < ch; y += grid) {
+                ctx.moveTo(0, y); ctx.lineTo(cw, y);
+            }
+            ctx.stroke();
+
+            // 根據當前指令移動模擬車
+            const speed = 135;       // 像素/秒
+            const turnSpeed = 2.6;   // 弧度/秒
+            const effCmd = state.currentCmd;
+            const swap = state.config.swapLR;
+
+            if (effCmd === 'F') {
+                state.simCar.x += Math.cos(state.simCar.angle) * speed * dt;
+                state.simCar.y += Math.sin(state.simCar.angle) * speed * dt;
+            } else if (effCmd === 'L') {
+                state.simCar.angle += (swap ? 1 : -1) * turnSpeed * dt;
+            } else if (effCmd === 'R') {
+                state.simCar.angle += (swap ? -1 : 1) * turnSpeed * dt;
+            }
+
+            // 邊界限制
+            state.simCar.x = Math.max(25, Math.min(cw - 25, state.simCar.x));
+            state.simCar.y = Math.max(25, Math.min(ch - 25, state.simCar.y));
+            state.simCar.angle = normalizeAngle(state.simCar.angle);
+
+            state.car = {
+                x: state.simCar.x,
+                y: state.simCar.y,
+                angle: state.simCar.angle,
+                corners: null,
+                id: 0
+            };
+
+            // 繪製模擬 micro:bit 小車外型
+            ctx.save();
+            ctx.translate(state.simCar.x, state.simCar.y);
+            ctx.rotate(state.simCar.angle);
+
+            // 車身
+            ctx.fillStyle = '#1e293b';
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(-22, -16, 44, 32, 8);
+            ctx.fill();
+            ctx.stroke();
+
+            // 左右輪胎
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(-14, -21, 18, 5);
+            ctx.fillRect(-14, 16, 18, 5);
+
+            // 車頭燈
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(19, -11, 4, 6);
+            ctx.fillRect(19, 5, 4, 6);
+
+            // 模擬車頂 ArUco 標記圖示
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(-11, -11, 22, 22);
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(-8, -8, 16, 16);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(-5, -5, 4, 4);
+            ctx.fillRect(1, 1, 4, 4);
+            ctx.fillRect(-5, 1, 4, 4);
+
+            ctx.restore();
+        }
+
+        // --- 核心導航控制演算法 ---
+        function computeNavigation() {
+            // 1. 若正在按住手動按鈕，優先執行手動指令
+            if (state.manualCmd) {
+                state.currentCmd = state.manualCmd;
+                hudDist.textContent = '手動控制';
+                hudAngle.textContent = '--';
+                sendBLECommand(state.currentCmd);
+                return;
+            }
+
+            // 2. 檢查是否偵測到小車
+            if (!state.car) {
+                hudDetect.textContent = '未偵測到標記';
+                hudDetect.className = 'font-bold text-rose-400';
+                hudDist.textContent = '-- px';
+                hudAngle.textContent = '-- °';
+                // 失蹤保護 (Failsafe)：立刻停車避免暴衝！
+                state.currentCmd = 'S';
+                sendBLECommand('S');
+                return;
+            }
+
+            hudDetect.textContent = state.mode === 'sim' ? '模擬小車 (ID:0)' : `已鎖定 ID:${state.car.id}`;
+            hudDetect.className = 'font-bold text-emerald-400';
+
+            // 3. 若未設定目標點或關閉自動導航，保持停止
+            if (!state.target || !chkAutoNav.checked) {
+                hudDist.textContent = state.target ? '已暫停' : '點擊畫面設目標';
+                hudAngle.textContent = '-- °';
+                state.currentCmd = 'S';
+                sendBLECommand('S');
+                return;
+            }
+
+            // 4. 計算距離誤差與角度誤差
+            const dx = state.target.x - state.car.x;
+            const dy = state.target.y - state.car.y;
+            const dist = Math.hypot(dx, dy);
+
+            const targetAngle = Math.atan2(dy, dx);
+            const angleDiff = normalizeAngle(targetAngle - state.car.angle);
+            const angleDiffDeg = (angleDiff * 180) / Math.PI;
+
+            hudDist.textContent = `${Math.round(dist)} px`;
+            hudAngle.textContent = `${angleDiffDeg > 0 ? '+' : ''}${Math.round(angleDiffDeg)}°`;
+
+            // 5. 狀態機決策：抵達 -> 對準 -> 前進
+            if (dist <= state.config.arrivalRadius) {
+                state.currentCmd = 'S';
+                sendBLECommand('S', true);
+                state.target = null; // 抵達後自動清除目標
+                showToast('小車已抵達目標位置！');
+                return;
+            }
+
+            const tol = state.config.angleToleranceDeg;
+            let cmd = 'F';
+            if (angleDiffDeg > tol) {
+                // 在畫布座標 (Y 向下) 中，正角度為順時針 (右轉)
+                cmd = state.config.swapLR ? 'L' : 'R';
+            } else if (angleDiffDeg < -tol) {
+                cmd = state.config.swapLR ? 'R' : 'L';
+            } else {
+                cmd = 'F';
+            }
+
+            state.currentCmd = cmd;
+            sendBLECommand(cmd);
+        }
+
+        // --- 繪製 AR 視覺疊加層 (標記框、車頭箭頭、路徑線、目標點) ---
+        function drawAROverlay(now) {
+            // 繪製目標點與導引線
+            if (state.target) {
+                const pulse = 6 + Math.sin(now * 0.008) * 4;
+
+                // 若有偵測到小車，畫虛線連接車子與目標
+                if (state.car) {
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+                    ctx.lineWidth = 2.5;
+                    ctx.setLineDash([8, 6]);
+                    ctx.beginPath();
+                    ctx.moveTo(state.car.x, state.car.y);
+                    ctx.lineTo(state.target.x, state.target.y);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 到達判定半徑圈
+                ctx.beginPath();
+                ctx.arc(state.target.x, state.target.y, state.config.arrivalRadius, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // 動態波紋目標準心
+                ctx.beginPath();
+                ctx.arc(state.target.x, state.target.y, 10 + pulse, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(251, 113, 133, 0.9)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(state.target.x, state.target.y, 5, 0, Math.PI * 2);
+                ctx.fillStyle = '#f43f5e';
+                ctx.fill();
+            }
+
+            // 繪製偵測到的標記邊框與車頭方向箭頭
+            if (state.car) {
+                if (state.car.corners) {
+                    ctx.beginPath();
+                    ctx.moveTo(state.car.corners[0].x, state.car.corners[0].y);
+                    for (let i = 1; i < 4; i++) {
+                        ctx.lineTo(state.car.corners[i].x, state.car.corners[i].y);
+                    }
+                    ctx.closePath();
+                    ctx.strokeStyle = '#34d399';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                }
+
+                // 車頭方向箭頭
+                const arrowLen = 46;
+                const ax = state.car.x + Math.cos(state.car.angle) * arrowLen;
+                const ay = state.car.y + Math.sin(state.car.angle) * arrowLen;
+
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(state.car.x, state.car.y);
+                ctx.lineTo(ax, ay);
+                ctx.stroke();
+
+                // 箭頭三角形尖端
+                const headLen = 12;
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.moveTo(ax, ay);
+                ctx.lineTo(
+                    ax - headLen * Math.cos(state.car.angle - Math.PI / 6),
+                    ay - headLen * Math.sin(state.car.angle - Math.PI / 6)
+                );
+                ctx.lineTo(
+                    ax - headLen * Math.cos(state.car.angle + Math.PI / 6),
+                    ay - headLen * Math.sin(state.car.angle + Math.PI / 6)
+                );
+                ctx.closePath();
+                ctx.fill();
+
+                // 中心圓點
+                ctx.beginPath();
+                ctx.arc(state.car.x, state.car.y, 5, 0, Math.PI * 2);
+                ctx.fillStyle = '#fbbf24';
+                ctx.fill();
+            }
+        }
+
+        // --- 主動畫迴圈 ---
+        let lastFrameTime = performance.now();
+        function mainLoop(now) {
+            const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+            lastFrameTime = now;
+
+            if (state.mode === 'camera') {
+                processCameraFrame();
+            } else {
+                processSimulationFrame(dt);
+            }
+
+            computeNavigation();
+            drawAROverlay(now);
+
+            requestAnimationFrame(mainLoop);
+        }
+
+        // --- 點擊畫布設定目標點 (支援滑鼠與手機觸控) ---
+        function handleCanvasPointer(e) {
+            const rect = canvas.getBoundingClientRect();
+            let clientX, clientY;
+            if (e.touches && e.touches.length > 0) {
+                clientX = e.touches[0].clientX;
+                clientY = e.touches[0].clientY;
+            } else {
+                clientX = e.clientX;
+                clientY = e.clientY;
+            }
+            const x = ((clientX - rect.left) / rect.width) * canvas.width;
+            const y = ((clientY - rect.top) / rect.height) * canvas.height;
+
+            state.target = { x, y };
+        }
+
+        canvas.addEventListener('mousedown', handleCanvasPointer);
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleCanvasPointer(e);
+        }, { passive: false });
+
+        // --- 綁定 UI 事件 ---
+        btnConnectBLE.addEventListener('click', connectMicrobit);
+        btnModeSim.addEventListener('click', () => switchMode('sim'));
+        btnModeCam.addEventListener('click', () => switchMode('camera'));
+
+        document.getElementById('btnClearTarget').addEventListener('click', () => {
+            state.target = null;
+            sendBLECommand('S', true);
+        });
+
+        document.getElementById('btnEmergencyStop').addEventListener('click', () => {
+            state.target = null;
+            state.manualCmd = null;
+            chkAutoNav.checked = false;
+            sendBLECommand('S', true);
+            showToast('已觸發緊急停車！', true);
+        });
+
+        // 手動方向鍵 (支援按住與放開)
+        document.querySelectorAll('.manual-btn').forEach(btn => {
+            const cmd = btn.getAttribute('data-manual');
+            const press = (e) => {
+                e.preventDefault();
+                state.manualCmd = cmd;
+                sendBLECommand(cmd, true);
+            };
+            const release = (e) => {
+                e.preventDefault();
+                if (state.manualCmd === cmd) {
+                    state.manualCmd = null;
+                    sendBLECommand('S', true);
+                }
+            };
+            btn.addEventListener('mousedown', press);
+            btn.addEventListener('mouseup', release);
+            btn.addEventListener('mouseleave', release);
+            btn.addEventListener('touchstart', press, { passive: false });
+            btn.addEventListener('touchend', release, { passive: false });
+            btn.addEventListener('touchcancel', release, { passive: false });
+        });
+
+        // 參數滑桿與下拉選單
+        rngRadius.addEventListener('input', (e) => {
+            state.config.arrivalRadius = parseInt(e.target.value, 10);
+            valRadius.textContent = state.config.arrivalRadius + ' px';
+        });
+        rngAngleTol.addEventListener('input', (e) => {
+            state.config.angleToleranceDeg = parseInt(e.target.value, 10);
+            valAngleTol.textContent = state.config.angleToleranceDeg + '°';
+        });
+        selMarkerOffset.addEventListener('change', (e) => {
+            state.config.markerOffsetDeg = parseInt(e.target.value, 10);
+        });
+        selMarkerId.addEventListener('change', (e) => {
+            state.config.targetMarkerId = e.target.value;
+        });
+        chkSwapLR.addEventListener('change', (e) => {
+            state.config.swapLR = e.target.checked;
+        });
+
+        // 標記列印彈窗
+        const markerModal = document.getElementById('markerModal');
+        const toggleModal = (show) => {
+            markerModal.classList.toggle('hidden', !show);
+            markerModal.classList.toggle('flex', show);
+        };
+        document.getElementById('btnShowMarker').addEventListener('click', () => toggleModal(true));
+        document.getElementById('btnCloseModal').addEventListener('click', () => toggleModal(false));
+        document.getElementById('btnCloseModal2').addEventListener('click', () => toggleModal(false));
+        markerModal.addEventListener('click', (e) => {
+            if (e.target === markerModal) toggleModal(false);
+        });
+
+        // 將 SVG 標記匯出成附帶白邊與車頭箭頭的 PNG 下載
+        document.getElementById('btnDownloadMarker').addEventListener('click', () => {
+            const svgEl = document.querySelector('#svgMarkerContainer svg');
+            if (!svgEl) {
+                showToast('標記尚未生成完成', true);
+                return;
+            }
+            try {
+                const svgData = new XMLSerializer().serializeToString(svgEl);
+                const img = new Image();
+                const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+                const url = URL.createObjectURL(svgBlob);
+
+                img.onload = () => {
+                    const outCanvas = document.createElement('canvas');
+                    outCanvas.width = 600;
+                    outCanvas.height = 680;
+                    const octx = outCanvas.getContext('2d');
+
+                    // 白色背景與留白
+                    octx.fillStyle = '#ffffff';
+                    octx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+                    // 頂部車頭箭頭提示
+                    octx.fillStyle = '#e11d48';
+                    octx.font = 'bold 28px sans-serif';
+                    octx.textAlign = 'center';
+                    octx.fillText('▲ 車頭朝向 (FRONT) ▲', 300, 62);
+
+                    // 繪製 ArUco 標記本體
+                    octx.drawImage(img, 75, 95, 450, 450);
+
+                    // 底部說明
+                    octx.fillStyle = '#64748b';
+                    octx.font = '20px monospace';
+                    octx.fillText('ARUCO 5x5  ID: 0', 300, 610);
+
+                    const a = document.createElement('a');
+                    a.download = 'microbit-aruco-id0.png';
+                    a.href = outCanvas.toDataURL('image/png');
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    showToast('已開始下載車頂標記 PNG 圖片！');
+                };
+                img.src = url;
+            } catch (err) {
+                showToast('下載失敗：' + err.message, true);
+            }
+        });
+
+        // --- 啟動初始化 ---
+        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('load', () => {
+            resizeCanvas();
+            initAruco();
+            requestAnimationFrame(mainLoop);
+        });
+    </script>
+</body>
+</html>
