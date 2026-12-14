@@ -15,17 +15,11 @@
       background-color: #0f172a;
       color: #f8fafc;
     }
-    canvas {
-      touch-action: none;
-    }
-    input[type=range] {
-      accent-color: #3b82f6;
-    }
+    canvas { touch-action: none; }
+    input[type=range] { accent-color: #3b82f6; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col font-sans">
-
-  <!-- 頂部狀態與藍牙連線列 -->
   <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex items-center justify-between sticky top-0 z-30 shadow-md">
     <div class="flex items-center gap-2">
       <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white shadow">
@@ -39,116 +33,77 @@
         </div>
       </div>
     </div>
-
     <div class="flex items-center gap-2">
-      <button id="btn-show-marker" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium border border-slate-700 text-slate-200 active:scale-95 transition">
-        🏁 車頂標記
-      </button>
+      <button id="btn-show-marker" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium border border-slate-700 text-slate-200 active:scale-95 transition">🏁 車頂標記</button>
       <button id="btn-ble" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white shadow active:scale-95 transition flex items-center gap-1">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"></path></svg>
         <span id="btn-ble-text">連線小車</span>
       </button>
     </div>
   </header>
 
-  <!-- 提示橫幅 -->
   <div id="toast-bar" class="bg-amber-500/10 border-b border-amber-500/30 px-4 py-2 text-xs text-amber-300 flex items-center justify-between">
     <span id="toast-msg">提示：可先用「模擬測試」點擊畫面體驗，或按「開啟鏡頭」追蹤實體車。</span>
     <button onclick="document.getElementById('toast-bar').classList.add('hidden')" class="text-amber-400 font-bold ml-2">✕</button>
   </div>
 
-  <!-- 主畫面區 -->
   <main class="flex-1 flex flex-col max-w-lg w-full mx-auto p-3 gap-3">
-
-    <!-- 模式切換與控制列 -->
     <div class="grid grid-cols-4 gap-2">
-      <button id="btn-mode-sim" class="py-2 px-2 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow border border-indigo-400/40 active:scale-95 transition">
-        模擬測試
-      </button>
-      <button id="btn-mode-cam" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition">
-        開啟鏡頭
-      </button>
-      <button id="btn-clear-target" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition">
-        清除目標
-      </button>
-      <button id="btn-estop" class="py-2 px-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-500 text-white shadow active:scale-95 transition">
-        緊急停車
-      </button>
+      <button id="btn-mode-sim" class="py-2 px-2 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow border border-indigo-400/40 active:scale-95 transition">模擬測試</button>
+      <button id="btn-mode-cam" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition">開啟鏡頭</button>
+      <button id="btn-clear-target" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition">清除目標</button>
+      <button id="btn-estop" class="py-2 px-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-500 text-white shadow active:scale-95 transition">緊急停車</button>
     </div>
 
-    <!-- 視覺畫布容器 -->
     <div class="relative w-full aspect-[4/3] bg-slate-950 rounded-2xl overflow-hidden border-2 border-slate-800 shadow-xl flex items-center justify-center">
       <video id="video" playsinline autoplay muted class="hidden"></video>
       <canvas id="canvas" class="w-full h-full object-contain cursor-crosshair"></canvas>
-
-      <!-- 左上角即時數據疊加 -->
       <div class="absolute top-2.5 left-2.5 bg-slate-950/75 backdrop-blur-sm border border-slate-800 rounded-xl px-3 py-2 text-[11px] leading-relaxed pointer-events-none">
         <div>標記偵測：<span id="hud-marker" class="font-bold text-emerald-400">模擬小車 (ID:0)</span></div>
         <div>目標距離：<span id="hud-dist" class="font-mono text-slate-200">-- px</span></div>
         <div>角度誤差：<span id="hud-angle" class="font-mono text-slate-200">-- °</span></div>
       </div>
-
-      <!-- 右上角目前發送指令 -->
       <div class="absolute top-2.5 right-2.5 bg-slate-950/75 backdrop-blur-sm border border-slate-800 rounded-xl px-3 py-2 text-center pointer-events-none">
         <div class="text-[10px] text-slate-400">發送指令</div>
         <div id="hud-cmd" class="text-xl font-black font-mono text-amber-400 leading-tight">S</div>
       </div>
-
-      <!-- 底部操作引導 -->
       <div class="absolute bottom-2.5 inset-x-3 text-center pointer-events-none">
-        <span class="inline-block bg-slate-950/75 backdrop-blur-sm text-slate-200 text-xs px-3 py-1 rounded-full border border-slate-800">
-          👆 點擊畫面任意處設定目標點，小車將自動開過去
-        </span>
+        <span class="inline-block bg-slate-950/75 backdrop-blur-sm text-slate-200 text-xs px-3 py-1 rounded-full border border-slate-800">👆 點擊畫面任意處設定目標點，小車將自動開過去</span>
       </div>
     </div>
 
-    <!-- 自動導航開關與手動遙控測試區 -->
     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow">
       <div class="flex items-center justify-between mb-3">
-        <span class="text-sm font-bold text-slate-200 flex items-center gap-1.5">
-          🧭 導航與馬達測試
-        </span>
+        <span class="text-sm font-bold text-slate-200 flex items-center gap-1.5">🧭 導航與馬達測試</span>
         <label class="inline-flex items-center cursor-pointer gap-2">
           <span class="text-xs text-slate-400">自動導航</span>
           <input type="checkbox" id="toggle-auto" checked class="sr-only peer">
           <div class="w-10 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all relative peer-checked:bg-emerald-500"></div>
         </label>
       </div>
-
-      <!-- 手動點動方向鍵 -->
       <div class="grid grid-cols-3 gap-2 max-w-[260px] mx-auto">
         <div></div>
         <button data-cmd="F" class="manual-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-blue-600 text-white font-bold text-sm border border-slate-700 flex flex-col items-center justify-center shadow">
-          <span>▲</span>
-          <span class="text-[11px] font-normal text-slate-300">前進 F</span>
+          <span>▲</span><span class="text-[11px] font-normal text-slate-300">前進 F</span>
         </button>
         <div></div>
-
         <button data-cmd="L" class="manual-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-blue-600 text-white font-bold text-sm border border-slate-700 flex flex-col items-center justify-center shadow">
-          <span>◀</span>
-          <span class="text-[11px] font-normal text-slate-300">左轉 L</span>
+          <span>◀</span><span class="text-[11px] font-normal text-slate-300">左轉 L</span>
         </button>
         <button data-cmd="S" class="manual-btn py-3 rounded-xl bg-red-950/60 hover:bg-red-900/60 active:bg-red-600 text-red-200 font-bold text-sm border border-red-800/50 flex flex-col items-center justify-center shadow">
-          <span>■</span>
-          <span class="text-[11px] font-normal">停止 S</span>
+          <span>■</span><span class="text-[11px] font-normal">停止 S</span>
         </button>
         <button data-cmd="R" class="manual-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-blue-600 text-white font-bold text-sm border border-slate-700 flex flex-col items-center justify-center shadow">
-          <span>▶</span>
-          <span class="text-[11px] font-normal text-slate-300">右轉 R</span>
+          <span>▶</span><span class="text-[11px] font-normal text-slate-300">右轉 R</span>
         </button>
       </div>
-      <p class="text-[11px] text-slate-500 text-center mt-2">提示：可先按住方向鍵測試 micro:bit 馬達方向是否正確</p>
     </div>
 
-    <!-- 參數微調折疊面板 -->
     <details class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow">
       <summary class="text-sm font-bold text-slate-200 cursor-pointer select-none flex items-center justify-between">
         <span>⚙️ 追蹤與停車校正設定</span>
         <span class="text-xs text-slate-400">展開調整 ▾</span>
       </summary>
-
       <div class="mt-3 space-y-3 text-xs border-t border-slate-800 pt-3">
-        <!-- 追蹤標記 ID -->
         <div class="flex items-center justify-between">
           <label class="text-slate-300">追蹤標記 ID (ArUco 4x4)</label>
           <select id="cfg-marker-id" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-white">
@@ -158,8 +113,6 @@
             <option value="3">ID: 3</option>
           </select>
         </div>
-
-        <!-- 抵達容許半徑 -->
         <div>
           <div class="flex justify-between mb-1">
             <span class="text-slate-300">抵達停車半徑（越大越提早煞車）</span>
@@ -167,8 +120,6 @@
           </div>
           <input id="cfg-stop-dist" type="range" min="20" max="120" value="55" class="w-full" />
         </div>
-
-        <!-- 轉向角度容許值 -->
         <div>
           <div class="flex justify-between mb-1">
             <span class="text-slate-300">直線前進角度容許誤差</span>
@@ -176,39 +127,24 @@
           </div>
           <input id="cfg-angle-tol" type="range" min="8" max="45" value="25" class="w-full" />
         </div>
-
-        <!-- 反轉左右轉向 -->
         <div class="flex items-center justify-between pt-1">
           <span class="text-slate-300">左右轉向指令對調 (L ↔ R)</span>
           <input id="cfg-invert-turn" type="checkbox" class="w-4 h-4 rounded accent-blue-600" />
         </div>
       </div>
     </details>
-
   </main>
 
-  <!-- 內建 ArUco 車頂標記下載彈窗 -->
   <div id="marker-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 text-center shadow-2xl">
       <h2 class="text-lg font-bold text-white mb-1">車頂專用 ArUco 標記 (ID: 0)</h2>
       <p class="text-xs text-slate-400 mb-4">請下載並列印貼在車頂，上方紅色箭頭務必朝向「車頭前進方向」</p>
-
       <div class="bg-white p-4 rounded-xl inline-block mb-4 shadow-inner">
         <canvas id="marker-gen-canvas" width="240" height="260"></canvas>
       </div>
-
-      <div class="text-left bg-slate-800/80 rounded-xl p-3 text-xs text-slate-300 space-y-1 mb-4">
-        <div>• 建議列印邊長：<strong class="text-white">6 ～ 10 公分</strong>（周圍保留白邊）</div>
-        <div>• 紙張材質：請用<strong class="text-white">普通霧面影印紙</strong>，切勿護貝以免反光</div>
-      </div>
-
       <div class="flex gap-2">
-        <button id="btn-download-marker" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm">
-          下載標記圖片
-        </button>
-        <button id="btn-close-marker" class="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-sm">
-          關閉
-        </button>
+        <button id="btn-download-marker" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm">下載標記圖片</button>
+        <button id="btn-close-marker" class="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-sm">關閉</button>
       </div>
     </div>
   </div>
@@ -217,81 +153,47 @@
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const video = document.getElementById('video');
-
-    let mode = 'sim';
-    let stream = null;
-    let detector = null;
-
-    let carPose = null;
-    let targetPoint = null;
-    let currentCmd = 'S';
-    let lastSentCmd = '';
-    let lastSendTime = 0;
-
+    let mode = 'sim', stream = null, detector = null;
+    let carPose = null, targetPoint = null, currentCmd = 'S', lastSentCmd = '', lastSendTime = 0;
     let lostFrames = 0;
     const MAX_LOST_FRAMES = 3;
-
     let simCar = { x: 200, y: 260, angle: -Math.PI / 2 };
-
-    const cfg = {
-      markerId: 0,
-      stopDist: 55,
-      angleTolDeg: 25,
-      invertTurn: false
-    };
+    const cfg = { markerId: 0, stopDist: 55, angleTolDeg: 25, invertTurn: false };
 
     const UART_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
-    let bleDevice = null;
-    let rxCharacteristic = null;
-    let isWritingBle = false;
-
-    const btnBle = document.getElementById('btn-ble');
-    const btnBleText = document.getElementById('btn-ble-text');
-    const bleStatus = document.getElementById('ble-status');
-    const bleDot = document.getElementById('ble-dot');
+    let bleDevice = null, rxCharacteristic = null, isWritingBle = false;
+    const btnBle = document.getElementById('btn-ble'), btnBleText = document.getElementById('btn-ble-text');
+    const bleStatus = document.getElementById('ble-status'), bleDot = document.getElementById('ble-dot');
 
     async function connectBLE() {
-      if (!navigator.bluetooth) {
-        showToast('此瀏覽器不支援網頁藍牙，請使用 Android Chrome 開啟 HTTPS 網址！', true);
-        return;
-      }
-
+      if (!navigator.bluetooth) { showToast('請使用 Android Chrome 開啟網址！', true); return; }
       try {
         btnBleText.textContent = '搜尋中...';
         bleDevice = await navigator.bluetooth.requestDevice({
           filters: [{ namePrefix: 'BBC micro:bit' }],
           optionalServices: [UART_SERVICE_UUID]
         });
-
         bleDevice.addEventListener('gattserverdisconnected', onBleDisconnected);
-
         const server = await bleDevice.gatt.connect();
         const service = await server.getPrimaryService(UART_SERVICE_UUID);
         let characteristics = await service.getCharacteristics();
         rxCharacteristic = characteristics.find(c => c.properties.write || c.properties.writeWithoutResponse);
-
-        if (!rxCharacteristic) throw new Error('找不到可寫入的 UART 特徵值');
-
+        if (!rxCharacteristic) throw new Error('找不到 UART 特徵值');
         bleDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
         bleStatus.textContent = `已連線: ${bleDevice.name}`;
         bleStatus.className = 'text-emerald-400 font-medium';
         btnBleText.textContent = '中斷連線';
         btnBle.classList.replace('bg-blue-600', 'bg-slate-700');
         showToast('micro:bit 藍牙連線成功！');
-
         sendStopBurst();
       } catch (err) {
-        console.error(err);
         btnBleText.textContent = '連線小車';
-        showToast('藍牙連線取消或失敗：' + err.message, true);
+        showToast('藍牙連線失敗：' + err.message, true);
       }
     }
 
     function disconnectBLE() {
-      if (bleDevice && bleDevice.gatt.connected) {
-        sendStopBurst();
-        bleDevice.gatt.disconnect();
-      }
+      if (bleDevice && bleDevice.gatt.connected) { sendStopBurst(); bleDevice.gatt.disconnect(); }
     }
 
     function onBleDisconnected() {
@@ -324,49 +226,27 @@
       else hudCmdEl.className = 'text-xl font-black font-mono text-amber-400 leading-tight';
 
       const now = performance.now();
-      if (!force && cmd === lastSentCmd && (now - lastSendTime < 180)) {
-        return;
-      }
-
+      if (!force && cmd === lastSentCmd && (now - lastSendTime < 180)) return;
       if (!rxCharacteristic || isWritingBle) return;
 
       lastSentCmd = cmd;
       lastSendTime = now;
-
       try {
         isWritingBle = true;
-        const encoder = new TextEncoder();
-        const data = encoder.encode(cmd + '\n');
-        if (rxCharacteristic.properties.writeWithoutResponse) {
-          await rxCharacteristic.writeValueWithoutResponse(data);
-        } else {
-          await rxCharacteristic.writeValue(data);
-        }
-      } catch (e) {
-        console.warn('BLE 寫入失敗:', e);
-      } finally {
-        isWritingBle = false;
-      }
+        const data = new TextEncoder().encode(cmd + '\n');
+        if (rxCharacteristic.properties.writeWithoutResponse) await rxCharacteristic.writeValueWithoutResponse(data);
+        else await rxCharacteristic.writeValue(data);
+      } catch (e) { console.warn(e); } finally { isWritingBle = false; }
     }
 
-    const btnModeSim = document.getElementById('btn-mode-sim');
-    const btnModeCam = document.getElementById('btn-mode-cam');
-
+    const btnModeSim = document.getElementById('btn-mode-sim'), btnModeCam = document.getElementById('btn-mode-cam');
     function setMode(newMode) {
-      mode = newMode;
-      targetPoint = null;
-      lostFrames = 0;
-      sendStopBurst();
-
+      mode = newMode; targetPoint = null; lostFrames = 0; sendStopBurst();
       if (mode === 'sim') {
-        stopCamera();
-        canvas.width = 640;
-        canvas.height = 480;
+        stopCamera(); canvas.width = 640; canvas.height = 480;
         simCar = { x: 320, y: 340, angle: -Math.PI / 2 };
-
         btnModeSim.className = 'py-2 px-2 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow border border-indigo-400/40 active:scale-95 transition';
         btnModeCam.className = 'py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition';
-        showToast('已切換至模擬測試模式。');
       } else {
         btnModeCam.className = 'py-2 px-2 rounded-xl text-xs font-bold bg-emerald-600 text-white shadow border border-emerald-400/40 active:scale-95 transition';
         btnModeSim.className = 'py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition';
@@ -376,92 +256,55 @@
 
     async function startCamera() {
       try {
-        if (!detector && window.AR) {
-          detector = new AR.Detector({ dictionaryName: 'ARUCO_4X4_1000' });
-        }
-
+        if (!detector && window.AR) detector = new AR.Detector({ dictionaryName: 'ARUCO_4X4_1000' });
         stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 640 },
-            height: { ideal: 480 }
-          },
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false
         });
-
         video.srcObject = stream;
         await video.play();
         canvas.width = video.videoWidth || 640;
         canvas.height = video.videoHeight || 480;
-        showToast('鏡頭已開啟！請把鏡頭拉高一點，確保目標點周圍都在畫面內。');
+        showToast('鏡頭已開啟！');
       } catch (err) {
-        console.error(err);
         showToast('無法開啟鏡頭：' + err.message, true);
         setMode('sim');
       }
     }
 
-    function stopCamera() {
-      if (stream) {
-        stream.getTracks().forEach(t => t.stop());
-        stream = null;
-      }
-    }
-
+    function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
     btnModeSim.addEventListener('click', () => setMode('sim'));
     btnModeCam.addEventListener('click', () => setMode('cam'));
 
     canvas.addEventListener('pointerdown', (e) => {
       const rect = canvas.getBoundingClientRect();
-      const scaleX = canvas.width / rect.width;
-      const scaleY = canvas.height / rect.height;
-
-      const x = (e.clientX - rect.left) * scaleX;
-      const y = (e.clientY - rect.top) * scaleY;
-
-      targetPoint = { x, y };
+      targetPoint = {
+        x: (e.clientX - rect.left) * (canvas.width / rect.width),
+        y: (e.clientY - rect.top) * (canvas.height / rect.height)
+      };
       document.getElementById('toggle-auto').checked = true;
     });
 
-    document.getElementById('btn-clear-target').addEventListener('click', () => {
-      targetPoint = null;
-      sendStopBurst();
-    });
-
+    document.getElementById('btn-clear-target').addEventListener('click', () => { targetPoint = null; sendStopBurst(); });
     document.getElementById('btn-estop').addEventListener('click', () => {
-      targetPoint = null;
-      document.getElementById('toggle-auto').checked = false;
-      sendStopBurst();
+      targetPoint = null; document.getElementById('toggle-auto').checked = false; sendStopBurst();
       showToast('已觸發緊急停車！', true);
     });
 
     document.querySelectorAll('.manual-btn').forEach(btn => {
       const cmd = btn.getAttribute('data-cmd');
-
       const startManual = (e) => {
-        e.preventDefault();
-        document.getElementById('toggle-auto').checked = false;
-        targetPoint = null;
-        if (cmd === 'S') sendStopBurst();
-        else sendCommand(cmd, true);
+        e.preventDefault(); document.getElementById('toggle-auto').checked = false; targetPoint = null;
+        if (cmd === 'S') sendStopBurst(); else sendCommand(cmd, true);
       };
-
-      const stopManual = (e) => {
-        e.preventDefault();
-        if (cmd !== 'S') {
-          sendStopBurst();
-        }
-      };
-
+      const stopManual = (e) => { e.preventDefault(); if (cmd !== 'S') sendStopBurst(); };
       btn.addEventListener('pointerdown', startManual);
       btn.addEventListener('pointerup', stopManual);
       btn.addEventListener('pointerleave', stopManual);
       btn.addEventListener('pointercancel', stopManual);
     });
 
-    document.getElementById('cfg-marker-id').addEventListener('change', (e) => {
-      cfg.markerId = parseInt(e.target.value, 10);
-    });
+    document.getElementById('cfg-marker-id').addEventListener('change', (e) => { cfg.markerId = parseInt(e.target.value, 10); });
     document.getElementById('cfg-stop-dist').addEventListener('input', (e) => {
       cfg.stopDist = parseInt(e.target.value, 10);
       document.getElementById('val-stop-dist').textContent = `${cfg.stopDist} px`;
@@ -470,9 +313,7 @@
       cfg.angleTolDeg = parseInt(e.target.value, 10);
       document.getElementById('val-angle-tol').textContent = `${cfg.angleTolDeg} °`;
     });
-    document.getElementById('cfg-invert-turn').addEventListener('change', (e) => {
-      cfg.invertTurn = e.target.checked;
-    });
+    document.getElementById('cfg-invert-turn').addEventListener('change', (e) => { cfg.invertTurn = e.target.checked; });
 
     function normalizeAngle(rad) {
       while (rad > Math.PI) rad -= 2 * Math.PI;
@@ -482,34 +323,22 @@
 
     function updateNavigation() {
       const isAuto = document.getElementById('toggle-auto').checked;
-      const hudDist = document.getElementById('hud-dist');
-      const hudAngle = document.getElementById('hud-angle');
-
+      const hudDist = document.getElementById('hud-dist'), hudAngle = document.getElementById('hud-angle');
       if (!carPose || !targetPoint) {
         hudDist.textContent = targetPoint ? '等待標記...' : '點擊畫面設目標';
         hudAngle.textContent = '-- °';
-        if (isAuto && !carPose && currentCmd !== 'S') {
-          sendStopBurst();
-        }
+        if (isAuto && !carPose && currentCmd !== 'S') sendStopBurst();
         return;
       }
+      if (lostFrames > 0) { if (isAuto) sendCommand('S'); return; }
 
-      if (lostFrames > 0) {
-        if (isAuto) sendCommand('S');
-        return;
-      }
-
-      const dx = targetPoint.x - carPose.x;
-      const dy = targetPoint.y - carPose.y;
+      const dx = targetPoint.x - carPose.x, dy = targetPoint.y - carPose.y;
       const dist = Math.hypot(dx, dy);
-
-      const targetAngle = Math.atan2(dy, dx);
-      const angleDiff = normalizeAngle(targetAngle - carPose.angle);
+      const angleDiff = normalizeAngle(Math.atan2(dy, dx) - carPose.angle);
       const angleDiffDeg = (angleDiff * 180) / Math.PI;
 
       hudDist.textContent = `${Math.round(dist)} px`;
       hudAngle.textContent = `${angleDiffDeg > 0 ? '+' : ''}${Math.round(angleDiffDeg)} °`;
-
       if (!isAuto) return;
 
       if (dist <= cfg.stopDist) {
@@ -518,12 +347,9 @@
         showToast('🎉 小車已抵達目標位置！');
         return;
       }
-
       if (Math.abs(angleDiffDeg) > cfg.angleTolDeg) {
         let turnCmd = angleDiff > 0 ? 'R' : 'L';
-        if (cfg.invertTurn) {
-          turnCmd = (turnCmd === 'R') ? 'L' : 'R';
-        }
+        if (cfg.invertTurn) turnCmd = (turnCmd === 'R') ? 'L' : 'R';
         sendCommand(turnCmd);
       } else {
         sendCommand('F');
@@ -531,247 +357,135 @@
     }
 
     function stepSimulation() {
-      const speed = 2.8;
-      const turnSpeed = 0.055;
-
-      if (currentCmd === 'F') {
-        simCar.x += Math.cos(simCar.angle) * speed;
-        simCar.y += Math.sin(simCar.angle) * speed;
-      } else if (currentCmd === 'L') {
-        simCar.angle = normalizeAngle(simCar.angle - turnSpeed);
-      } else if (currentCmd === 'R') {
-        simCar.angle = normalizeAngle(simCar.angle + turnSpeed);
-      }
-
+      const speed = 2.8, turnSpeed = 0.055;
+      if (currentCmd === 'F') { simCar.x += Math.cos(simCar.angle) * speed; simCar.y += Math.sin(simCar.angle) * speed; }
+      else if (currentCmd === 'L') simCar.angle = normalizeAngle(simCar.angle - turnSpeed);
+      else if (currentCmd === 'R') simCar.angle = normalizeAngle(simCar.angle + turnSpeed);
       simCar.x = Math.max(30, Math.min(canvas.width - 30, simCar.x));
       simCar.y = Math.max(30, Math.min(canvas.height - 30, simCar.y));
-
-      const s = 26;
-      const cos = Math.cos(simCar.angle);
-      const sin = Math.sin(simCar.angle);
-      const localCorners = [
-        { x: s, y: -s },
-        { x: s, y: s },
-        { x: -s, y: s },
-        { x: -s, y: -s }
-      ];
-      const corners = localCorners.map(p => ({
-        x: simCar.x + p.x * cos - p.y * sin,
-        y: simCar.y + p.x * sin + p.y * cos
+      const s = 26, cos = Math.cos(simCar.angle), sin = Math.sin(simCar.angle);
+      const corners = [{ x: s, y: -s }, { x: s, y: s }, { x: -s, y: s }, { x: -s, y: -s }].map(p => ({
+        x: simCar.x + p.x * cos - p.y * sin, y: simCar.y + p.x * sin + p.y * cos
       }));
-
       carPose = { x: simCar.x, y: simCar.y, angle: simCar.angle, corners };
     }
 
     function drawOverlay() {
       if (targetPoint) {
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(targetPoint.x, targetPoint.y, cfg.stopDist, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.15)';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = 'rgba(239, 68, 68, 0.7)';
-        ctx.setLineDash([6, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        ctx.beginPath();
-        ctx.arc(targetPoint.x, targetPoint.y, 7, 0, Math.PI * 2);
-        ctx.fillStyle = '#ef4444';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#ffffff';
-        ctx.stroke();
-
+        ctx.beginPath(); ctx.arc(targetPoint.x, targetPoint.y, cfg.stopDist, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.15)'; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(239, 68, 68, 0.7)'; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(targetPoint.x, targetPoint.y, 7, 0, Math.PI * 2);
+        ctx.fillStyle = '#ef4444'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
         if (carPose) {
-          ctx.beginPath();
-          ctx.moveTo(carPose.x, carPose.y);
-          ctx.lineTo(targetPoint.x, targetPoint.y);
-          ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
-          ctx.lineWidth = 2.5;
-          ctx.setLineDash([8, 6]);
-          ctx.stroke();
-          ctx.setLineDash([]);
+          ctx.beginPath(); ctx.moveTo(carPose.x, carPose.y); ctx.lineTo(targetPoint.x, targetPoint.y);
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)'; ctx.lineWidth = 2.5; ctx.setLineDash([8, 6]); ctx.stroke(); ctx.setLineDash([]);
         }
         ctx.restore();
       }
-
       if (carPose) {
         ctx.save();
         const c = carPose.corners;
-
-        ctx.beginPath();
-        ctx.moveTo(c[0].x, c[0].y);
+        ctx.beginPath(); ctx.moveTo(c[0].x, c[0].y);
         for (let i = 1; i < 4; i++) ctx.lineTo(c[i].x, c[i].y);
-        ctx.closePath();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = lostFrames > 0 ? '#f59e0b' : '#10b981';
-        ctx.stroke();
-        ctx.fillStyle = lostFrames > 0 ? 'rgba(245, 158, 11, 0.18)' : 'rgba(16, 185, 129, 0.18)';
-        ctx.fill();
-
-        const arrowLen = 58;
-        const endX = carPose.x + Math.cos(carPose.angle) * arrowLen;
-        const endY = carPose.y + Math.sin(carPose.angle) * arrowLen;
-
-        ctx.beginPath();
-        ctx.moveTo(carPose.x, carPose.y);
-        ctx.lineTo(endX, endY);
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 4;
-        ctx.stroke();
-
+        ctx.closePath(); ctx.lineWidth = 3;
+        ctx.strokeStyle = lostFrames > 0 ? '#f59e0b' : '#10b981'; ctx.stroke();
+        ctx.fillStyle = lostFrames > 0 ? 'rgba(245, 158, 11, 0.18)' : 'rgba(16, 185, 129, 0.18)'; ctx.fill();
+        const arrowLen = 58, endX = carPose.x + Math.cos(carPose.angle) * arrowLen, endY = carPose.y + Math.sin(carPose.angle) * arrowLen;
+        ctx.beginPath(); ctx.moveTo(carPose.x, carPose.y); ctx.lineTo(endX, endY); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4; ctx.stroke();
         const headLen = 14;
-        ctx.beginPath();
-        ctx.moveTo(endX, endY);
+        ctx.beginPath(); ctx.moveTo(endX, endY);
         ctx.lineTo(endX - headLen * Math.cos(carPose.angle - Math.PI / 6), endY - headLen * Math.sin(carPose.angle - Math.PI / 6));
         ctx.lineTo(endX - headLen * Math.cos(carPose.angle + Math.PI / 6), endY - headLen * Math.sin(carPose.angle + Math.PI / 6));
-        ctx.closePath();
-        ctx.fillStyle = '#38bdf8';
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(carPose.x, carPose.y, 5, 0, Math.PI * 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
+        ctx.closePath(); ctx.fillStyle = '#38bdf8'; ctx.fill();
+        ctx.beginPath(); ctx.arc(carPose.x, carPose.y, 5, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
         ctx.restore();
       }
     }
 
     function mainLoop() {
       const hudMarker = document.getElementById('hud-marker');
-
       if (mode === 'sim') {
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 1;
-        for (let x = 0; x < canvas.width; x += 40) {
-          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
-        }
-        for (let y = 0; y < canvas.height; y += 40) {
-          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
-        }
-
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+        for (let x = 0; x < canvas.width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+        for (let y = 0; y < canvas.height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
         stepSimulation();
-        hudMarker.textContent = '模擬小車 (ID:0)';
-        hudMarker.className = 'font-bold text-indigo-400';
-
-        updateNavigation();
-        drawOverlay();
-      } else if (mode === 'cam') {
-        if (video.readyState === video.HAVE_ENOUGH_DATA) {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-          if (detector) {
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const markers = detector.detect(imageData);
-            const targetMarker = markers.find(m => m.id === cfg.markerId);
-
-            if (targetMarker) {
-              lostFrames = 0;
-              const c = targetMarker.corners;
-              const cx = (c[0].x + c[1].x + c[2].x + c[3].x) / 4;
-              const cy = (c[0].y + c[1].y + c[2].y + c[3].y) / 4;
-
-              const topMidX = (c[0].x + c[1].x) / 2;
-              const topMidY = (c[0].y + c[1].y) / 2;
-              const angle = Math.atan2(topMidY - cy, topMidX - cx);
-
-              carPose = { x: cx, y: cy, angle, corners: c };
-              hudMarker.textContent = `已鎖定 ID:${targetMarker.id}`;
-              hudMarker.className = 'font-bold text-emerald-400';
+        hudMarker.textContent = '模擬小車 (ID:0)'; hudMarker.className = 'font-bold text-indigo-400';
+        updateNavigation(); drawOverlay();
+      } else if (mode === 'cam' && video.readyState === video.HAVE_ENOUGH_DATA) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        if (detector) {
+          const markers = detector.detect(ctx.getImageData(0, 0, canvas.width, canvas.height));
+          const targetMarker = markers.find(m => m.id === cfg.markerId);
+          if (targetMarker) {
+            lostFrames = 0;
+            const c = targetMarker.corners;
+            const cx = (c[0].x + c[1].x + c[2].x + c[3].x) / 4, cy = (c[0].y + c[1].y + c[2].y + c[3].y) / 4;
+            const topMidX = (c[0].x + c[1].x) / 2, topMidY = (c[0].y + c[1].y) / 2;
+            carPose = { x: cx, y: cy, angle: Math.atan2(topMidY - cy, topMidX - cx), corners: c };
+            hudMarker.textContent = `已鎖定 ID:${targetMarker.id}`; hudMarker.className = 'font-bold text-emerald-400';
+          } else {
+            lostFrames++;
+            if (lostFrames <= MAX_LOST_FRAMES && carPose) {
+              hudMarker.textContent = `對焦點煞 (${lostFrames}/${MAX_LOST_FRAMES})`; hudMarker.className = 'font-bold text-amber-400';
             } else {
-              lostFrames++;
-              if (lostFrames <= MAX_LOST_FRAMES && carPose) {
-                hudMarker.textContent = `對焦點煞 (${lostFrames}/${MAX_LOST_FRAMES})`;
-                hudMarker.className = 'font-bold text-amber-400';
-              } else {
-                carPose = null;
-                hudMarker.textContent = '未偵測到標記';
-                hudMarker.className = 'font-bold text-red-400';
-              }
+              carPose = null; hudMarker.textContent = '未偵測到標記'; hudMarker.className = 'font-bold text-red-400';
             }
           }
-          updateNavigation();
-          drawOverlay();
         }
+        updateNavigation(); drawOverlay();
       }
-
       requestAnimationFrame(mainLoop);
     }
 
     function drawArucoId0() {
-      const mCanvas = document.getElementById('marker-gen-canvas');
-      const mCtx = mCanvas.getContext('2d');
-
-      mCtx.fillStyle = '#ffffff';
-      mCtx.fillRect(0, 0, mCanvas.width, mCanvas.height);
-
-      mCtx.fillStyle = '#ef4444';
-      mCtx.font = 'bold 14px sans-serif';
-      mCtx.textAlign = 'center';
+      const mCanvas = document.getElementById('marker-gen-canvas'), mCtx = mCanvas.getContext('2d');
+      mCtx.fillStyle = '#ffffff'; mCtx.fillRect(0, 0, mCanvas.width, mCanvas.height);
+      mCtx.fillStyle = '#ef4444'; mCtx.font = 'bold 14px sans-serif'; mCtx.textAlign = 'center';
       mCtx.fillText('▲ 車頭方向 (FRONT) ▲', mCanvas.width / 2, 20);
-
       const grid = [
         [0, 0, 0, 0, 0, 0],
-        [0, 1, 0, 1, 1, 0],
-        [0, 0, 1, 0, 1, 0],
-        [0, 0, 0, 1, 1, 0],
-        [0, 1, 1, 1, 0, 0],
+        [0, 1, 0, 0, 0, 0],
+        [0, 1, 0, 0, 0, 0],
+        [0, 1, 0, 0, 0, 0],
+        [0, 1, 0, 0, 0, 0],
         [0, 0, 0, 0, 0, 0]
       ];
-
-      const size = 180;
-      const cell = size / 6;
-      const offsetX = (mCanvas.width - size) / 2;
-      const offsetY = 34;
-
+      const size = 180, cell = size / 6, offsetX = (mCanvas.width - size) / 2, offsetY = 34;
       for (let r = 0; r < 6; r++) {
         for (let col = 0; col < 6; col++) {
           mCtx.fillStyle = grid[r][col] === 0 ? '#000000' : '#ffffff';
           mCtx.fillRect(offsetX + col * cell, offsetY + r * cell, cell + 0.5, cell + 0.5);
         }
       }
-
-      mCtx.fillStyle = '#334155';
-      mCtx.font = 'bold 13px monospace';
+      mCtx.fillStyle = '#334155'; mCtx.font = 'bold 13px monospace';
       mCtx.fillText('ArUco 4x4 - ID: 0', mCanvas.width / 2, offsetY + size + 24);
     }
 
     document.getElementById('btn-show-marker').addEventListener('click', () => {
       drawArucoId0();
       const modal = document.getElementById('marker-modal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
     });
-
     document.getElementById('btn-close-marker').addEventListener('click', () => {
       const modal = document.getElementById('marker-modal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
+      modal.classList.add('hidden'); modal.classList.remove('flex');
     });
-
     document.getElementById('btn-download-marker').addEventListener('click', () => {
-      const mCanvas = document.getElementById('marker-gen-canvas');
       const link = document.createElement('a');
       link.download = 'aruco_marker_id0.png';
-      link.href = mCanvas.toDataURL('image/png');
+      link.href = document.getElementById('marker-gen-canvas').toDataURL('image/png');
       link.click();
     });
 
     function showToast(msg, isError = false) {
-      const bar = document.getElementById('toast-bar');
-      const msgEl = document.getElementById('toast-msg');
-      bar.classList.remove('hidden');
-      msgEl.textContent = msg;
-      if (isError) {
-        bar.className = 'bg-red-500/20 border-b border-red-500/40 px-4 py-2 text-xs text-red-200 flex items-center justify-between';
-      } else {
-        bar.className = 'bg-amber-500/10 border-b border-amber-500/30 px-4 py-2 text-xs text-amber-300 flex items-center justify-between';
-      }
+      const bar = document.getElementById('toast-bar'), msgEl = document.getElementById('toast-msg');
+      bar.classList.remove('hidden'); msgEl.textContent = msg;
+      bar.className = isError
+        ? 'bg-red-500/20 border-b border-red-500/40 px-4 py-2 text-xs text-red-200 flex items-center justify-between'
+        : 'bg-amber-500/10 border-b border-amber-500/30 px-4 py-2 text-xs text-amber-300 flex items-center justify-between';
     }
 
     setMode('sim');
