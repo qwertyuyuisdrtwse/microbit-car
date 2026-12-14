@@ -229,7 +229,7 @@
     let lastSendTime = 0;
 
     let lostFrames = 0;
-    const MAX_LOST_FRAMES = 3; // 最多容忍 3 幀模糊，且期間不盲目暴衝
+    const MAX_LOST_FRAMES = 3;
 
     let simCar = { x: 200, y: 260, angle: -Math.PI / 2 };
 
@@ -240,9 +240,6 @@
       invertTurn: false
     };
 
-    // ==========================================
-    // Web Bluetooth (micro:bit UART)
-    // ==========================================
     const UART_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
     let bleDevice = null;
     let rxCharacteristic = null;
@@ -312,7 +309,6 @@
       else connectBLE();
     });
 
-    // 連續發送多次 S 確保小車絕對煞車
     function sendStopBurst() {
       sendCommand('S', true);
       setTimeout(() => sendCommand('S', true), 70);
@@ -328,7 +324,6 @@
       else hudCmdEl.className = 'text-xl font-black font-mono text-amber-400 leading-tight';
 
       const now = performance.now();
-      // 持續傳送心跳（每 180ms 餵狗一次，讓 micro:bit 看門狗知道連線正常）
       if (!force && cmd === lastSentCmd && (now - lastSendTime < 180)) {
         return;
       }
@@ -354,9 +349,6 @@
       }
     }
 
-    // ==========================================
-    // 模式切換
-    // ==========================================
     const btnModeSim = document.getElementById('btn-mode-sim');
     const btnModeCam = document.getElementById('btn-mode-cam');
 
@@ -419,9 +411,6 @@
     btnModeSim.addEventListener('click', () => setMode('sim'));
     btnModeCam.addEventListener('click', () => setMode('cam'));
 
-    // ==========================================
-    // 點擊設定目標點
-    // ==========================================
     canvas.addEventListener('pointerdown', (e) => {
       const rect = canvas.getBoundingClientRect();
       const scaleX = canvas.width / rect.width;
@@ -446,9 +435,6 @@
       showToast('已觸發緊急停車！', true);
     });
 
-    // ==========================================
-    // 手動點動按鈕
-    // ==========================================
     document.querySelectorAll('.manual-btn').forEach(btn => {
       const cmd = btn.getAttribute('data-cmd');
 
@@ -473,9 +459,6 @@
       btn.addEventListener('pointercancel', stopManual);
     });
 
-    // ==========================================
-    // 參數設定綁定
-    // ==========================================
     document.getElementById('cfg-marker-id').addEventListener('change', (e) => {
       cfg.markerId = parseInt(e.target.value, 10);
     });
@@ -491,9 +474,6 @@
       cfg.invertTurn = e.target.checked;
     });
 
-    // ==========================================
-    // 導航演算法與主渲染迴圈
-    // ==========================================
     function normalizeAngle(rad) {
       while (rad > Math.PI) rad -= 2 * Math.PI;
       while (rad < -Math.PI) rad += 2 * Math.PI;
@@ -514,7 +494,6 @@
         return;
       }
 
-      // 如果正在模糊緩衝中，立刻點煞車看清楚再走，避免盲目衝出畫面外
       if (lostFrames > 0) {
         if (isAuto) sendCommand('S');
         return;
@@ -533,7 +512,6 @@
 
       if (!isAuto) return;
 
-      // 抵達判斷：連發 3 次 S 確保絕對停車
       if (dist <= cfg.stopDist) {
         targetPoint = null;
         sendStopBurst();
@@ -725,9 +703,6 @@
       requestAnimationFrame(mainLoop);
     }
 
-    // ==========================================
-    // ArUco ID:0 標記生成器
-    // ==========================================
     function drawArucoId0() {
       const mCanvas = document.getElementById('marker-gen-canvas');
       const mCtx = mCanvas.getContext('2d');
